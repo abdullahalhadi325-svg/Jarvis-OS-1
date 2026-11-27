@@ -483,7 +483,24 @@ export default function App() {
       setIsListening(false);
     }
   };
-    const handleSelectProvider = (provider: ByokProvider) => {
+    
+  const handleChangeTaskMode = (taskId: string, mode: 'auto_send' | 'draft_only' | 'local_alarm') => {
+    setScheduledTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, deliveryMode: mode } : t))
+    );
+  };
+
+  const handleToggleCancelTask = (taskId: string) => {
+    setScheduledTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: t.status === 'cancelled' ? 'queued' : 'cancelled' }
+          : t
+      )
+    );
+  };
+
+  const handleSelectProvider = (provider: ByokProvider) => {
     const hasKey = (storedByokKeys[provider] ?? '').trim().length > 0;
     const anyKey = (
       ['gemini', 'groq', 'openrouter'] as ByokProvider[]

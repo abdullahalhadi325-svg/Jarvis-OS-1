@@ -576,3 +576,5 @@ export function HubTab({
         </div>
       </div>
     </section>
+  );
+}

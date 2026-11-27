@@ -89,12 +89,23 @@ jobs:
           mkdir -p native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api
           mkdir -p native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a
 
-          cp -f "$(find /tmp/sherpa-extract -name c-api.h | head -n 1)" \
-            native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api/c-api.h
-          cp -f "$(find /tmp/sherpa-extract -path "*arm64-v8a*libsherpa-onnx-c-api.so" | head -n 1)" \
-            native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
-          cp -f "$(find /tmp/sherpa-extract -path "*arm64-v8a*libonnxruntime.so" | head -n 1)" \
-            native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libonnxruntime.so
+          C_API_H="$(find /tmp/sherpa-extract -name c-api.h | head -n 1)"
+          if [ -n "$C_API_H" ]; then
+            cp -f "$C_API_H" native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api/c-api.h
+          else
+            curl -fSL "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/${SHERPA_ONNX_VERSION}/sherpa-onnx/c-api/c-api.h" \
+              -o native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api/c-api.h
+          fi
+
+          SHERPA_SO="$(find /tmp/sherpa-extract -name libsherpa-onnx-c-api.so | grep arm64 | head -n 1)"
+          ONNX_SO="$(find /tmp/sherpa-extract -name libonnxruntime.so | grep arm64 | head -n 1)"
+          if [ -z "$SHERPA_SO" ] || [ -z "$ONNX_SO" ]; then
+            echo "DEBUG: Contents of /tmp/sherpa-extract:"
+            find /tmp/sherpa-extract -maxdepth 4
+            exit 1
+          fi
+          cp -f "$SHERPA_SO" native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
+          cp -f "$ONNX_SO" native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libonnxruntime.so
 
           ls -lh native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/
 

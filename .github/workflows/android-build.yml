@@ -62,12 +62,13 @@ jobs:
       - name: Compile native-rust into libjarvis_core.so (arm64-v8a)
         run: |
           mkdir -p build-jniLibs
+          cd native-rust
           cargo ndk \
             -t arm64-v8a \
             --platform 26 \
-            -o ./build-jniLibs \
-            build --release \
-            --manifest-path native-rust/Cargo.toml
+            -o ../build-jniLibs \
+            build --release
+          cd ..
           ls -lh build-jniLibs/arm64-v8a/libjarvis_core.so
 
       - name: Fetch pinned llama.cpp and Sherpa-ONNX arm64-v8a native SDK
@@ -88,11 +89,11 @@ jobs:
           mkdir -p native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api
           mkdir -p native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a
 
-          cp -f "${SHERPA_ROOT}/include/sherpa-onnx/c-api/c-api.h" \
+          cp -f "$(find /tmp/sherpa-extract -name c-api.h | head -n 1)" \
             native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api/c-api.h
-          cp -f "${SHERPA_ROOT}/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so" \
+          cp -f "$(find /tmp/sherpa-extract -path "*arm64-v8a*libsherpa-onnx-c-api.so" | head -n 1)" \
             native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
-          cp -f "${SHERPA_ROOT}/jniLibs/arm64-v8a/libonnxruntime.so" \
+          cp -f "$(find /tmp/sherpa-extract -path "*arm64-v8a*libonnxruntime.so" | head -n 1)" \
             native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libonnxruntime.so
 
           ls -lh native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/

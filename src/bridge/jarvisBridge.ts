@@ -166,6 +166,24 @@ export interface JarvisCorePlugin {
   downloadOfflineModels(
     options?: DownloadOfflineModelsOptions
   ): Promise<DownloadOfflineModelsResult>;
+  getLiveTelemetry(): Promise<{
+    platform: 'android' | 'web';
+    batteryPercent: number;
+    totalRamGb: number;
+    usedRamGb: number;
+    thermalState: 'nominal' | 'warm' | 'throttled';
+  }>;
+  addCustomModelUrl(options: { category: string; url: string }): Promise<{
+    ok: boolean;
+    category: string;
+    message: string;
+  }>;
+  scanLocalModels(): Promise<{
+    ok: boolean;
+    importedCount: number;
+    message: string;
+  }>;
+  openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
 }
 
 const JarvisCoreNative = registerPlugin<JarvisCorePlugin>('JarvisCore');
@@ -635,5 +653,39 @@ export const jarvisBridge: JarvisCorePlugin = {
         : 'All offline AI weights verified via SHA 256',
     };
   },
-};
 
+  async getLiveTelemetry() {
+    if (isNativeAndroidRuntime()) {
+      return JarvisCoreNative.getLiveTelemetry();
+    }
+    return {
+      platform: 'web' as const,
+      batteryPercent: 100,
+      totalRamGb: 8.0,
+      usedRamGb: 2.5,
+      thermalState: 'nominal' as const,
+    };
+  },
+
+  async addCustomModelUrl(options: { category: string; url: string }) {
+    if (isNativeAndroidRuntime()) {
+      return JarvisCoreNative.addCustomModelUrl(options);
+    }
+    return { ok: false, category: options.category, message: 'Native Android required for model download.' };
+  },
+
+  async scanLocalModels() {
+    if (isNativeAndroidRuntime()) {
+      return JarvisCoreNative.scanLocalModels();
+    }
+    return { ok: false, importedCount: 0, message: 'Native Android required to scan Downloads.' };
+  },
+
+  async openExternalUrl(options: { url: string }) {
+    if (isNativeAndroidRuntime()) {
+      return JarvisCoreNative.openExternalUrl(options);
+    }
+    window.open(options.url, '_blank', 'noopener,noreferrer');
+    return { opened: true };
+  },
+};

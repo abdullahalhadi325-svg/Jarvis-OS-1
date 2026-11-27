@@ -223,6 +223,33 @@ export default function App() {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(
     DEFAULT_TELEMETRY_SNAPSHOT
   );
+
+  useEffect(() => {
+    let active = true;
+    const syncLiveTelemetry = async () => {
+      try {
+        const live = await jarvisBridge.getLiveTelemetry();
+        if (!active || live.platform !== 'android') return;
+        setTelemetry((prev) => ({
+          ...prev,
+          batteryPercent: live.batteryPercent,
+          totalRamGb: live.totalRamGb > 0 ? live.totalRamGb : prev.totalRamGb,
+          usedRamGb: live.usedRamGb >= 0 ? live.usedRamGb : prev.usedRamGb,
+          thermalState: live.thermalState,
+          capturedAtIso: new Date().toISOString(),
+        }));
+      } catch {
+        // ignore telemetry read error
+      }
+    };
+    void syncLiveTelemetry();
+    const id = window.setInterval(() => void syncLiveTelemetry(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
   const [scheduledTasks, setScheduledTasks] = useState<ScheduledTask[]>(
     INITIAL_SCHEDULED_TASKS
   );

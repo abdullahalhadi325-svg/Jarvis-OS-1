@@ -121,7 +121,7 @@ export const JARVIS_TAB_SHELLS: Record<JarvisTabId, JarvisTabShellSpec> = {
     id: 'core',
     label: 'Core',
     shortLabel: 'Core',
-    phaseTarget: 'Phase 2 Live',
+    phaseTarget: 'Active',
     title: 'Core Voice Console',
     summary: 'Offline first Bangla and English command runtime with zero cloud lock in.',
     readinessItems: [
@@ -146,10 +146,10 @@ export const JARVIS_TAB_SHELLS: Record<JarvisTabId, JarvisTabShellSpec> = {
     id: 'focus',
     label: 'Focus',
     shortLabel: 'Focus',
-    phaseTarget: 'Phase 3',
+    phaseTarget: 'Active',
     title: 'Focus Guardian',
     summary:
-      'Distraction shield, study lock schedules, and 3 min Micro Pass rules. Full interactive controls arrive in Phase 3.',
+      'Distraction shield, study lock schedules, and 3 min Micro Pass rules. Active distraction shield and scheduled study lock.',
     readinessItems: [
       {
         label: 'Study Lock Policies',
@@ -172,10 +172,10 @@ export const JARVIS_TAB_SHELLS: Record<JarvisTabId, JarvisTabShellSpec> = {
     id: 'organizer',
     label: 'Organizer',
     shortLabel: 'Organizer',
-    phaseTarget: 'Phase 3',
+    phaseTarget: 'Active',
     title: 'Smart Organizer',
     summary:
-      'Local first task planner, exact alarms, and automatic Downloads and Screenshots sorting. Full organizer view arrives in Phase 3.',
+      'Local first task planner, exact alarms, and automatic Downloads and Screenshots sorting. Local task planner, exact alarms, and storage rules.',
     readinessItems: [
       {
         label: 'Offline Task Queue',
@@ -198,10 +198,10 @@ export const JARVIS_TAB_SHELLS: Record<JarvisTabId, JarvisTabShellSpec> = {
     id: 'hub',
     label: 'Hub',
     shortLabel: 'Hub',
-    phaseTarget: 'Phase 3',
+    phaseTarget: 'Active',
     title: 'System Hub',
     summary:
-      'Client side BYOK key vault for Gemini, Groq, and OpenRouter, plus on device model weights and thermal telemetry. Full Hub arrives in Phase 3.',
+      'Client side BYOK key vault for Gemini, Groq, and OpenRouter, plus on device model weights and thermal telemetry. Offline AI weights, custom model hub, and BYOK key vault.',
     readinessItems: [
       {
         label: 'Client Side BYOK Vault',

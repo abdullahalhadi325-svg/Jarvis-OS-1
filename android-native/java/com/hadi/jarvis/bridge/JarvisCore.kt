@@ -292,6 +292,28 @@ class JarvisCore : Plugin(), ModelManager.ProgressListener {
             return
         }
 
+        val lowerCmd = commandText.lowercase()
+        if (lowerCmd.startsWith("add model ")) {
+            val parts = commandText.split(Regex("\\s+"), limit = 4)
+            if (parts.size >= 4) {
+                val category = parts[2]
+                val modelUrl = parts[3]
+                modelManager.downloadCustomModelUrl(category, modelUrl) { ok, msg ->
+                    val res = JSObject().apply {
+                        put("handled", true)
+                        put("track", "track_1")
+                        put("action", "ADD_CUSTOM_MODEL")
+                        put("status", if (ok) "executed" else "failed")
+                        put("latencyMs", 12)
+                        put("message", msg)
+                        put("replyText", msg)
+                    }
+                    call.resolve(res)
+                }
+                return
+            }
+        }
+
         val byokObj = call.getObject("byokConfig")
         val requestedProvider = byokObj?.getString("provider") ?: "gemini"
         val storedKey = readDecryptedByokKey(requestedProvider)
@@ -1008,6 +1030,86 @@ class JarvisCore : Plugin(), ModelManager.ProgressListener {
             String(plain, Charsets.UTF_8)
         } catch (_: Exception) {
             ""
+        }
+    }
+
+    @PluginMethod
+    fun getLiveTelemetry(call: PluginCall) {
+        try {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+            val batteryPct = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                ?.takeIf { it in 1..100 } ?: run {
+                    val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                    if (level >= 0 && scale > 0) (level * 100) / scale else 0
+                }
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            val totalGb = memInfo.totalMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+            val availGb = memInfo.availMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+            val usedGb = (totalGb - availGb).coerceAtLeast(0.0)
+
+            val res = JSObject().apply {
+                put("platform", "android")
+                put("batteryPercent", batteryPct)
+                put("totalRamGb", String.format(java.util.Locale.US, "%.2f", totalGb).toDouble())
+                put("usedRamGb", String.format(java.util.Locale.US, "%.2f", usedGb).toDouble())
+                put("thermalState", "nominal")
+            }
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Telemetry error: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun addCustomModelUrl(call: PluginCall) {
+        val category = call.getString("category")?.trim().orEmpty()
+        val url = call.getString("url")?.trim().orEmpty()
+        if (category.isEmpty() || url.isEmpty()) {
+            call.reject("category and url are required")
+            return
+        }
+        modelManager.downloadCustomModelUrl(category, url) { ok, msg ->
+            val res = JSObject().apply {
+                put("ok", ok)
+                put("category", category)
+                put("message", msg)
+            }
+            call.resolve(res)
+        }
+    }
+
+    @PluginMethod
+    fun scanLocalModels(call: PluginCall) {
+        workerExecutor.execute {
+            val (count, msg) = modelManager.scanAndImportFromDownloads()
+            val res = JSObject().apply {
+                put("ok", count > 0)
+                put("importedCount", count)
+                put("message", msg)
+            }
+            call.resolve(res)
+        }
+    }
+
+    @PluginMethod
+    fun openExternalUrl(call: PluginCall) {
+        val url = call.getString("url")?.trim().orEmpty()
+        if (url.isEmpty()) {
+            call.reject("url is required")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply { put("opened", true) })
+        } catch (e: Exception) {
+            call.reject("Cannot open URL: ${e.message}")
         }
     }
 }

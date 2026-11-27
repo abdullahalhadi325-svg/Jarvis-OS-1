@@ -131,13 +131,13 @@ class ModelManager(
             files = listOf(
                 ModelFileArtifact(
                     relativePath = "bangla_vits/vits-bn.onnx",
-                    downloadUrl = "https://huggingface.co/csukuangfj/vits-mms-ben/resolve/main/model.onnx",
+                    downloadUrl = "https://huggingface.co/csukuangfj/vits-mimic3-bn-multi_low/resolve/main/bn-multi_low.onnx",
                     expectedSha256 = "",
                     expectedSizeBytes = 72_400_000L
                 ),
                 ModelFileArtifact(
                     relativePath = "bangla_vits/tokens.txt",
-                    downloadUrl = "https://huggingface.co/csukuangfj/vits-mms-ben/resolve/main/tokens.txt",
+                    downloadUrl = "https://huggingface.co/csukuangfj/vits-mimic3-bn-multi_low/resolve/main/tokens.txt",
                     expectedSha256 = "",
                     expectedSizeBytes = 4_096L
                 )
@@ -654,5 +654,93 @@ hex ::= [0-9a-fA-F]
                 message = message
             )
         )
+    }
+
+    fun downloadCustomModelUrl(
+        category: String,
+        urlString: String,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        scope.launch {
+            try {
+                val cleanUrl = urlString.trim()
+                val parsed = java.net.URL(cleanUrl)
+                require(parsed.protocol.equals("https", ignoreCase = true) || parsed.protocol.equals("http", ignoreCase = true)) {
+                    "Only HTTP/HTTPS URLs are supported"
+                }
+                val relPath = when (category.lowercase().trim()) {
+                    "llm", MODEL_QWEN_05B -> "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+                    "stt", MODEL_WHISPER_SMALL -> {
+                        if (cleanUrl.contains("decoder", true)) "whisper_small/decoder.int8.onnx"
+                        else if (cleanUrl.contains("tokens", true)) "whisper_small/tokens.txt"
+                        else "whisper_small/encoder.int8.onnx"
+                    }
+                    "tts", MODEL_BANGLA_VITS -> {
+                        if (cleanUrl.contains("tokens", true)) "bangla_vits/tokens.txt"
+                        else "bangla_vits/vits-bn.onnx"
+                    }
+                    else -> "custom/${cleanUrl.substringAfterLast('/').ifBlank { "model.bin" }}"
+                }
+                val targetFile = java.io.File(modelsRootDir, relPath)
+                targetFile.parentFile?.mkdirs()
+                val tmpFile = java.io.File(targetFile.parentFile, "${targetFile.name}.part")
+
+                val conn = (parsed.openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 45_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "JarvisOS-Android/1.0")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    conn.disconnect()
+                    onComplete(false, "HTTP $code failed for $cleanUrl")
+                    return@launch
+                }
+                conn.inputStream.use { input ->
+                    java.io.FileOutputStream(tmpFile).use { output ->
+                        input.copyTo(output, 65_536)
+                    }
+                }
+                conn.disconnect()
+                if (targetFile.exists()) targetFile.delete()
+                tmpFile.renameTo(targetFile)
+                onComplete(true, "Installed $category model (${targetFile.length() / (1024 * 1024)} MB)")
+            } catch (e: Exception) {
+                onComplete(false, "Custom model download error: ${e.message}")
+            }
+        }
+    }
+
+    fun scanAndImportFromDownloads(): Pair<Int, String> {
+        val dlRoot = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val scanDirs = listOf(java.io.File(dlRoot, "JarvisModels"), dlRoot).filter { it.exists() && it.isDirectory }
+        var imported = 0
+        val importedNames = mutableListOf<String>()
+
+        for (dir in scanDirs) {
+            val files = dir.listFiles() ?: continue
+            for (f in files) {
+                if (!f.isFile || f.length() < 100) continue
+                val n = f.name.lowercase()
+                val destRel = when {
+                    n.endsWith(".gguf") -> "llm/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+                    n.contains("encoder") && n.endsWith(".onnx") -> "whisper_small/encoder.int8.onnx"
+                    n.contains("decoder") && n.endsWith(".onnx") -> "whisper_small/decoder.int8.onnx"
+                    (n.contains("vits") || n.contains("bn-multi") || n.contains("tts")) && n.endsWith(".onnx") -> "bangla_vits/vits-bn.onnx"
+                    n == "tokens.txt" || n.contains("whisper") && n.endsWith("tokens.txt") -> "whisper_small/tokens.txt"
+                    else -> null
+                } ?: continue
+
+                val dest = java.io.File(modelsRootDir, destRel)
+                dest.parentFile?.mkdirs()
+                f.copyTo(dest, overwrite = true)
+                imported++
+                importedNames.add(f.name)
+            }
+        }
+        val msg = if (imported > 0) "Auto-imported $imported model file(s): ${importedNames.joinToString(", ")}"
+        else "No .gguf or .onnx models found in Downloads or Downloads/JarvisModels"
+        return Pair(imported, msg)
     }
 }

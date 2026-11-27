@@ -12,6 +12,7 @@ env:
   LLAMA_CPP_TAG: "b5092"
   SHERPA_ONNX_VERSION: "v1.10.42"
   KOTLIN_VERSION: "1.9.25"
+  JAVA_VERSION: "21"
 
 jobs:
   build-android-arm64-apk:
@@ -23,12 +24,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Setup Java 17 (Temurin)
+      - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
@@ -85,7 +86,6 @@ jobs:
           mkdir -p /tmp/sherpa-extract
           tar -xjf "/tmp/${SHERPA_ARCHIVE}" -C /tmp/sherpa-extract
 
-          SHERPA_ROOT="$(find /tmp/sherpa-extract -maxdepth 2 -type d -name 'sherpa-onnx-*' | head -n 1)"
           mkdir -p native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api
           mkdir -p native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a
 
@@ -124,7 +124,8 @@ jobs:
           cp -rf native-cpp/* android/app/src/main/cpp/
 
           mkdir -p android/app/src/main/assets/models/llm
-          cp -f native-cpp/task_grammar.gbnf \
+          cp -f native-cpp/task_grammar.gbnh \
+            android/app/src/main/assets/models/llm/task_grammar.gbnf 2>/dev/null || cp -f native-cpp/task_grammar.gbnf \
             android/app/src/main/assets/models/llm/task_grammar.gbnf
 
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
@@ -166,6 +167,7 @@ jobs:
           import os
 
           kotlin_ver = os.environ["KOTLIN_VERSION"]
+          java_ver = os.environ["JAVA_VERSION"]
           ndk_ver = os.environ["NDK_VERSION"]
           cmake_ver = os.environ["CMAKE_VERSION"]
 
@@ -217,7 +219,12 @@ jobs:
               }}
 
               kotlinOptions {{
-                  jvmTarget = "21"
+                  jvmTarget = "{java_ver}"
+              }}
+
+              compileOptions {{
+                  sourceCompatibility JavaVersion.VERSION_{java_ver}
+                  targetCompatibility JavaVersion.VERSION_{java_ver}
               }}
 
               packagingOptions {{
@@ -229,6 +236,12 @@ jobs:
               buildTypes {{""",
                   1
               )
+
+          # Keep existing Kotlin/Java targets aligned even if a generated project
+          # already contains one or both blocks.
+          app_content = app_content.replace('jvmTarget = "17"', f'jvmTarget = "{java_ver}"')
+          app_content = app_content.replace('jvmTarget = 17', f'jvmTarget = {java_ver}')
+          app_content = app_content.replace('JavaVersion.VERSION_17', 'JavaVersion.VERSION_' + java_ver)
 
           if "kotlinx-coroutines-android" not in app_content:
               app_content = app_content.replace(

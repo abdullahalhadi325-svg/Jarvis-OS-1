@@ -1,5 +1,10 @@
 package com.hadi.jarvis.bridge
 
+import android.app.Activity
+import android.speech.RecognizerIntent
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.annotation.ActivityCallback
+
 import android.Manifest
 import android.app.ActivityManager
 import android.app.AppOpsManager

@@ -111,7 +111,7 @@ jobs:
 
       - name: Build web bundle and initialize Capacitor Android project
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
           rm -rf android
           npx cap add android

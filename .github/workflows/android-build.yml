@@ -1,0 +1,262 @@
+name: Jarvis OS — Android arm64 APK CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  NDK_VERSION: "26.3.11579264"
+  CMAKE_VERSION: "3.22.1"
+  LLAMA_CPP_TAG: "b4650"
+  SHERPA_ONNX_VERSION: "v1.10.42"
+  KOTLIN_VERSION: "1.9.25"
+
+jobs:
+  build-android-arm64-apk:
+    name: Build Jarvis OS (arm64-v8a Debug APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK r26d and CMake 3.22.1
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;${CMAKE_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Setup Rust toolchain (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: |
+          cargo install cargo-ndk --locked
+
+      - name: Compile native-rust into libjarvis_core.so (arm64-v8a)
+        run: |
+          mkdir -p build-jniLibs
+          cargo ndk \
+            -t arm64-v8a \
+            --platform 26 \
+            -o ./build-jniLibs \
+            build --release \
+            --manifest-path native-rust/Cargo.toml
+          ls -lh build-jniLibs/arm64-v8a/libjarvis_core.so
+
+      - name: Fetch pinned llama.cpp and Sherpa-ONNX arm64-v8a native SDK
+        run: |
+          mkdir -p native-cpp/third_party
+          git clone --depth 1 --branch "${LLAMA_CPP_TAG}" \
+            https://github.com/ggerganov/llama.cpp.git \
+            native-cpp/third_party/llama.cpp
+
+          SHERPA_ARCHIVE="sherpa-onnx-${SHERPA_ONNX_VERSION}-android.tar.bz2"
+          curl -fSL \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/${SHERPA_ONNX_VERSION}/${SHERPA_ARCHIVE}" \
+            -o "/tmp/${SHERPA_ARCHIVE}"
+          mkdir -p /tmp/sherpa-extract
+          tar -xjf "/tmp/${SHERPA_ARCHIVE}" -C /tmp/sherpa-extract
+
+          SHERPA_ROOT="$(find /tmp/sherpa-extract -maxdepth 2 -type d -name 'sherpa-onnx-*' | head -n 1)"
+          mkdir -p native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api
+          mkdir -p native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a
+
+          cp -f "${SHERPA_ROOT}/include/sherpa-onnx/c-api/c-api.h" \
+            native-cpp/third_party/sherpa-onnx/include/sherpa-onnx/c-api/c-api.h
+          cp -f "${SHERPA_ROOT}/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so" \
+            native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
+          cp -f "${SHERPA_ROOT}/jniLibs/arm64-v8a/libonnxruntime.so" \
+            native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libonnxruntime.so
+
+          ls -lh native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/
+
+      - name: Build web bundle and initialize Capacitor Android project
+        run: |
+          npm install
+          npm run build
+          rm -rf android
+          npx cap add android
+
+      - name: Assemble native Kotlin, C++, GBNF assets, and arm64 jniLibs
+        run: |
+          cp -rf android-native/* android/app/src/main/
+
+          mkdir -p android/app/src/main/cpp
+          cp -rf native-cpp/* android/app/src/main/cpp/
+
+          mkdir -p android/app/src/main/assets/models/llm
+          cp -f native-cpp/task_grammar.gbnf \
+            android/app/src/main/assets/models/llm/task_grammar.gbnf
+
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp -f build-jniLibs/arm64-v8a/libjarvis_core.so \
+            android/app/src/main/jniLibs/arm64-v8a/libjarvis_core.so
+          cp -f native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so \
+            android/app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
+          cp -f native-cpp/third_party/sherpa-onnx/jniLibs/arm64-v8a/libonnxruntime.so \
+            android/app/src/main/jniLibs/arm64-v8a/libonnxruntime.so
+
+          mkdir -p android/app/src/main/res/xml
+          cat << 'EOF' > android/app/src/main/res/xml/jarvis_device_admin.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-policies>
+                  <force-lock />
+              </uses-policies>
+          </device-admin>
+          EOF
+
+          cat << 'EOF' > android/app/src/main/res/xml/jarvis_accessibility_config.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+              android:canRetrieveWindowContent="true"
+              android:notificationTimeout="80" />
+          EOF
+
+          cat << 'EOF' > android/app/src/main/res/xml/jarvis_tts_engine.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <tts-engine xmlns:android="http://schemas.android.com/apk/res/android" />
+          EOF
+
+      - name: Inject Kotlin, Coroutines, CMake externalNativeBuild, and Capacitor Plugin Registration
+        run: |
+          python3 - << 'PYEOF'
+          import os
+
+          kotlin_ver = os.environ["KOTLIN_VERSION"]
+          ndk_ver = os.environ["NDK_VERSION"]
+          cmake_ver = os.environ["CMAKE_VERSION"]
+
+          root_gradle = "android/build.gradle"
+          with open(root_gradle, "r", encoding="utf-8") as f:
+              content = f.read()
+          if "kotlin-gradle-plugin" not in content:
+              content = content.replace(
+                  "dependencies {",
+                  f'dependencies {{\n        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:{kotlin_ver}"',
+                  1
+              )
+              with open(root_gradle, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+          app_gradle = "android/app/build.gradle"
+          with open(app_gradle, "r", encoding="utf-8") as f:
+              app_content = f.read()
+
+          if "org.jetbrains.kotlin.android" not in app_content:
+              app_content = app_content.replace(
+                  "apply plugin: 'com.android.application'",
+                  "apply plugin: 'com.android.application'\napply plugin: 'org.jetbrains.kotlin.android'",
+                  1
+              )
+
+          ndk_cmake_block = f"""    ndkVersion "{ndk_ver}"
+
+              defaultConfig {{
+                  ndk {{
+                      abiFilters "arm64-v8a"
+                  }}
+                  externalNativeBuild {{
+                      cmake {{
+                          cppFlags "-std=c++17 -O3"
+                          arguments "-DANDROID_STL=c++_shared"
+                      }}
+                  }}"""
+
+          if "externalNativeBuild" not in app_content:
+              app_content = app_content.replace("    defaultConfig {", ndk_cmake_block, 1)
+              app_content = app_content.replace(
+                  "    buildTypes {",
+                  f"""    externalNativeBuild {{
+                  cmake {{
+                      path "src/main/cpp/CMakeLists.txt"
+                      version "{cmake_ver}"
+                  }}
+              }}
+
+              kotlinOptions {{
+                  jvmTarget = "17"
+              }}
+
+              packagingOptions {{
+                  jniLibs {{
+                      useLegacyPackaging = true
+                  }}
+              }}
+
+              buildTypes {{""",
+                  1
+              )
+
+          if "kotlinx-coroutines-android" not in app_content:
+              app_content = app_content.replace(
+                  "dependencies {",
+                  'dependencies {\n    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"\n    implementation "org.jetbrains.kotlin:kotlin-stdlib:' + kotlin_ver + '"',
+                  1
+              )
+
+          with open(app_gradle, "w", encoding="utf-8") as f:
+              f.write(app_content)
+
+          main_activity = "android/app/src/main/java/com/hadi/jarvis/MainActivity.java"
+          if os.path.exists(main_activity):
+              with open(main_activity, "w", encoding="utf-8") as f:
+                  f.write("""package com.hadi.jarvis;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          import com.hadi.jarvis.bridge.JarvisCore;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(JarvisCore.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          """)
+          PYEOF
+
+      - name: Compile Android arm64-v8a Debug APK via Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Jarvis-OS-arm64-APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-OS-arm64-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

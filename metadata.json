@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis OS",
+  "description": "Mobile-first Personal AI OS foundation with flat dark design system, hardware telemetry status bar, and 4-tab shell. Developed by Abdullah Al Hadi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,27 @@
+# Jarvis OS — Strict GBNF Compact Tool JSON Grammar
+# Target Model: Qwen 2.5 0.5B Instruct (GGUF Q4_K_M) via llama.cpp
+# Forces deterministic single-object JSON output with zero conversational fluff:
+# {"t":"<tool>","to":"<target>","tm":"<time>","m":"<message>"}
+
+root ::= "{" "\"t\":" tool-name ",\"to\":" safe-string ",\"tm\":" time-string ",\"m\":" safe-string "}"
+
+tool-name ::=
+    "\"msg\""
+  | "\"call\""
+  | "\"alarm\""
+  | "\"remind\""
+  | "\"open\""
+  | "\"vol\""
+  | "\"lock\""
+  | "\"boost\""
+  | "\"organize\""
+  | "\"note\""
+  | "\"reply\""
+  | "\"none\""
+
+time-string ::= "\"" time-char* "\""
+time-char ::= [0-9] | ":" | "-" | "T" | "Z" | " " | "A" | "P" | "M" | "a" | "p" | "m" | "+" | "."
+
+safe-string ::= "\"" char* "\""
+char ::= [^"\\\x00-\x1f] | "\\" (["\\/bfnrt] | "u" hex hex hex hex)
+hex ::= [0-9a-fA-F]

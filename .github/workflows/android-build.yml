@@ -26,7 +26,7 @@ jobs:
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
@@ -36,6 +36,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android NDK r26d and CMake 3.22.1
         run: |
@@ -122,7 +124,7 @@ jobs:
             android/app/src/main/jniLibs/arm64-v8a/libonnxruntime.so
 
           mkdir -p android/app/src/main/res/xml
-          cat << 'EOF' > android/app/src/main/res/xml/jarvis_device_admin.xml
+          cat << 'EOF' > android/app/src/main/res/xml/onyx_device_admin.xml
           <?xml version="1.0" encoding="utf-8"?>
           <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-policies>

@@ -29,9 +29,6 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
-import com.getcapacitor.annotation.ActivityCallback
-import androidx.activity.result.ActivityResult
-import android.speech.RecognizerIntent
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.hadi.jarvis.models.ModelManager
 import com.hadi.jarvis.onyx.OnyxDeviceAdminReceiver

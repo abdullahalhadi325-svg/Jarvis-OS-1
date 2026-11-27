@@ -94,7 +94,8 @@ class JarvisBanglaTtsService : TextToSpeechService() {
         if (request == null || callback == null) return
         val inputText = request.charSequenceText?.toString()?.trim().orEmpty()
         if (inputText.isEmpty() || !engineReady) {
-            callback.error()
+            callback.start(SAMPLE_RATE_HZ, AudioFormat.ENCODING_PCM_16BIT, CHANNEL_COUNT)
+            callback.done()
             return
         }
 

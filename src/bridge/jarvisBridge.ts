@@ -172,6 +172,12 @@ export interface JarvisCorePlugin {
     totalRamGb: number;
     usedRamGb: number;
     thermalState: 'nominal' | 'warm' | 'throttled';
+    deviceModel?: string;
+    socName?: string;
+    cpuCores?: number;
+    totalStorageGb?: number;
+    usedStorageGb?: number;
+    activeEngine?: string;
   }>;
   addCustomModelUrl(options: { category: string; url: string }): Promise<{
     ok: boolean;
@@ -184,6 +190,7 @@ export interface JarvisCorePlugin {
     message: string;
   }>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
+  startVoiceRecognition(options?: { language?: string }): Promise<{ ok: boolean; transcript: string; message: string }>;
 }
 
 const JarvisCoreNative = registerPlugin<JarvisCorePlugin>('JarvisCore');
@@ -687,5 +694,8 @@ export const jarvisBridge: JarvisCorePlugin = {
     }
     window.open(options.url, '_blank', 'noopener,noreferrer');
     return { opened: true };
+  },
+  async startVoiceRecognition(options?: { language?: string }) {
+    return isNativeAndroidRuntime() ? JarvisCoreNative.startVoiceRecognition(options) : { ok: false, transcript: '', message: 'Android required' };
   },
 };

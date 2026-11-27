@@ -24,6 +24,9 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
+import androidx.activity.result.ActivityResult
+import android.speech.RecognizerIntent
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.hadi.jarvis.models.ModelManager
 import com.hadi.jarvis.onyx.OnyxDeviceAdminReceiver
@@ -1057,6 +1060,15 @@ class JarvisCore : Plugin(), ModelManager.ProgressListener {
                 put("totalRamGb", String.format(java.util.Locale.US, "%.2f", totalGb).toDouble())
                 put("usedRamGb", String.format(java.util.Locale.US, "%.2f", usedGb).toDouble())
                 put("thermalState", "nominal")
+                put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
+                put("socName", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE)
+                put("cpuCores", Runtime.getRuntime().availableProcessors())
+                val st = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                val totSt = (st.blockCountLong * st.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+                val avSt = (st.availableBlocksLong * st.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+                put("totalStorageGb", String.format(java.util.Locale.US, "%.1f", totSt).toDouble())
+                put("usedStorageGb", String.format(java.util.Locale.US, "%.1f", (totSt - avSt).coerceAtLeast(0.0)).toDouble())
+                put("activeEngine", "ARM64 CPU / NNAPI")
             }
             call.resolve(res)
         } catch (e: Exception) {
@@ -1111,5 +1123,31 @@ class JarvisCore : Plugin(), ModelManager.ProgressListener {
         } catch (e: Exception) {
             call.reject("Cannot open URL: ${e.message}")
         }
+    }
+
+    @PluginMethod
+    fun startVoiceRecognition(call: PluginCall) {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.getString("language") ?: "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Jarvis listening...")
+            }
+            startActivityForResult(call, intent, "handleVoiceResult")
+        } catch (e: Exception) {
+            call.resolve(JSObject().apply { put("ok", false); put("transcript", ""); put("message", e.message ?: "Error") })
+        }
+    }
+
+    @ActivityCallback
+    private fun handleVoiceResult(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val text = if (result.resultCode == Activity.RESULT_OK)
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty() else ""
+        call.resolve(JSObject().apply {
+            put("ok", text.isNotEmpty())
+            put("transcript", text)
+            put("message", if (text.isNotEmpty()) "Heard: $text" else "No speech")
+        })
     }
 }

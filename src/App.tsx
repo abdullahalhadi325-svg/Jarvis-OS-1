@@ -468,54 +468,21 @@ export default function App() {
     }
   };
 
-  const handleVoiceTap = () => {
+  const handleVoiceTap = async () => {
     if (isListening) {
-      if (listenTimerRef.current !== null) {
-        window.clearTimeout(listenTimerRef.current);
-        listenTimerRef.current = null;
-      }
       setIsListening(false);
       return;
     }
-
     setIsListening(true);
-    const sample =
-      QUICK_TEST_COMMANDS[voiceCycleRef.current % QUICK_TEST_COMMANDS.length];
-    voiceCycleRef.current += 1;
-
-    listenTimerRef.current = window.setTimeout(() => {
+    try {
+      const res = await jarvisBridge.startVoiceRecognition({ language: 'bn-BD' });
+      if (res.ok && res.transcript) {
+        await handleExecuteCommand(res.transcript);
+      }
+    } finally {
       setIsListening(false);
-      listenTimerRef.current = null;
-      void handleExecuteCommand(sample.label);
-    }, 900);
+    }
   };
-
-  const handleChangeTaskMode = (taskId: string, mode: TaskDeliveryMode) => {
-    setScheduledTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId ? { ...task, deliveryMode: mode } : task
-      )
-    );
-  };
-
-  const handleToggleCancelTask = (taskId: string) => {
-    setScheduledTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              status: task.status === 'cancelled' ? 'pending' : 'cancelled',
-            }
-          : task
-      )
-    );
-  };
-
-  const handleSaveProviderKey = async (
-    provider: ByokProvider,
-    apiKey: string
-  ): Promise<string> => {
-    const res = await jarvisBridge.saveByokKey({ provider, apiKey });
     const nextKeys = { ...storedByokKeys, [provider]: apiKey.trim() };
     setStoredByokKeys(nextKeys);
 

@@ -149,31 +149,70 @@ export function HubTab({
     setTtsStatus(result.message);
   };
 
-  const handleToggleModelVerify = (model: ModelWeightItem) => {
-    if (model.status === 'downloading') {
-      return;
-    }
+  const [customCategory, setCustomCategory] = useState<'llm' | 'stt' | 'tts'>('llm');
+  const [customUrl, setCustomUrl] = useState('');
+  const [hubStatusNote, setHubStatusNote] = useState('');
+  const [hubBusy, setHubBusy] = useState(false);
+  const [devInfo, setDevInfo] = useState<string>('Loading hardware profile...');
 
-    if (model.status === 'verified') {
-      onUpdateModelStatus(model.id, 'missing');
-      setDownloadProgress((prev) => ({ ...prev, [model.id]: 0 }));
-      return;
-    }
+  useEffect(() => {
+    void jarvisBridge.getLiveTelemetry().then((d) => {
+      if (d.deviceModel) {
+        setDevInfo(`${d.deviceModel} · ${d.socName ?? 'ARM64'} (${d.cpuCores ?? 8} Cores) · RAM ${d.usedRamGb}/${d.totalRamGb} GB · Storage ${d.usedStorageGb ?? 0}/${d.totalStorageGb ?? 0} GB · ${d.activeEngine ?? 'CPU/NNAPI'}`);
+      }
+    }).catch(() => {});
+  }, []);
 
+  const SUGGESTED_MODELS = [
+    { category: 'llm' as const, name: 'Qwen 2.5 0.5B Q4 (LLM)', url: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf' },
+    { category: 'llm' as const, name: 'SmolLM2 360M Q4 (Fast LLM)', url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf' },
+    { category: 'stt' as const, name: 'Whisper Small Encoder (STT)', url: 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-encoder.int8.onnx' },
+    { category: 'tts' as const, name: 'Bangla VITS Mimic3 (TTS)', url: 'https://huggingface.co/csukuangfj/vits-mimic3-bn-multi_low/resolve/main/bn-multi_low.onnx' },
+  ];
+
+  const handleToggleModelVerify = async (model: ModelWeightItem) => {
+    if (model.status === 'downloading') return;
     onUpdateModelStatus(model.id, 'downloading');
-    setDownloadProgress((prev) => ({ ...prev, [model.id]: 0.35 }));
-    void jarvisBridge.downloadOfflineModels({ modelId: model.id });
+    setDownloadProgress((prev) => ({ ...prev, [model.id]: 0.4 }));
+    setHubStatusNote(`Downloading ${model.name}...`);
+    try {
+      const res = await jarvisBridge.downloadOfflineModels({ modelId: model.id });
+      setHubStatusNote(res.message);
+      if (res.ok) {
+        setDownloadProgress((prev) => ({ ...prev, [model.id]: 1 }));
+        onUpdateModelStatus(model.id, 'verified');
+      } else {
+        setDownloadProgress((prev) => ({ ...prev, [model.id]: 0 }));
+        onUpdateModelStatus(model.id, 'missing');
+      }
+    } catch {
+      setHubStatusNote(`Failed: ${model.name}. Use Fallback Hub below.`);
+      setDownloadProgress((prev) => ({ ...prev, [model.id]: 0 }));
+      onUpdateModelStatus(model.id, 'missing');
+    }
+  };
 
-    const t1 = window.setTimeout(() => {
-      setDownloadProgress((prev) => ({ ...prev, [model.id]: 0.78 }));
-    }, 550);
+  const handleInstallCustomUrl = async (category: string, url: string) => {
+    if (!url.trim() || hubBusy) return;
+    setHubBusy(true);
+    setHubStatusNote(`Installing ${category.toUpperCase()}...`);
+    try {
+      const res = await jarvisBridge.addCustomModelUrl({ category, url: url.trim() });
+      setHubStatusNote(res.message);
+    } finally {
+      setHubBusy(false);
+    }
+  };
 
-    const t2 = window.setTimeout(() => {
-      setDownloadProgress((prev) => ({ ...prev, [model.id]: 1 }));
-      onUpdateModelStatus(model.id, 'verified');
-    }, 1250);
-
-    timersRef.current.push(t1, t2);
+  const handleScanDownloads = async () => {
+    if (hubBusy) return;
+    setHubBusy(true);
+    try {
+      const res = await jarvisBridge.scanLocalModels();
+      setHubStatusNote(res.message);
+    } finally {
+      setHubBusy(false);
+    }
   };
 
   const totalVerifiedMb = modelWeights
@@ -503,6 +542,37 @@ export function HubTab({
           })}
         </div>
       </div>
+    
+      <div className="rounded-[20px] jarvis-card p-3.5 flex flex-col gap-3">
+        <div className="rounded-[12px] bg-[var(--bg-surface-2)] p-2.5">
+          <p className="caption-5 text-[var(--accent-cyan)]">Live Device &amp; Compute Profile</p>
+          <p className="caption-4 text-[var(--ink-primary)] mt-0.5">{devInfo}</p>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="title-4 text-[var(--ink-primary)]">Fallback Model Hub &amp; Auto-Import</h3>
+            <p className="caption-5 text-[var(--ink-muted)]">Auto-install, Direct Link, or Scan Downloads/JarvisModels</p>
+          </div>
+          <button type="button" disabled={hubBusy} onClick={() => void handleScanDownloads()} className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[var(--accent-cyan)]/50 bg-[var(--accent-cyan-soft)] text-[var(--accent-cyan)] caption-4 whitespace-nowrap">Scan Downloads</button>
+        </div>
+        {hubStatusNote && <p className="caption-4 text-[var(--accent-amber)] bg-[var(--bg-surface-2)] rounded-[10px] px-3 py-2">{hubStatusNote}</p>}
+        <div className="flex flex-col gap-2">
+          {SUGGESTED_MODELS.map((item) => (
+            <div key={item.name} className="rounded-[12px] bg-[var(--bg-surface-2)] p-2.5 flex items-center justify-between gap-2">
+              <span className="caption-4 text-[var(--ink-primary)] truncate">{item.name}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button type="button" disabled={hubBusy} onClick={() => void handleInstallCustomUrl(item.category, item.url)} className="px-2.5 py-1.5 rounded-[8px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)] caption-5">Auto Install</button>
+                <button type="button" onClick={() => void jarvisBridge.openExternalUrl({ url: item.url })} className="px-2.5 py-1.5 rounded-[8px] bg-[var(--bg-surface-1)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] caption-5">Direct Link</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 pt-1">
+          <select value={customCategory} onChange={(e) => setCustomCategory(e.target.value as 'llm' | 'stt' | 'tts')} className="min-h-[38px] px-2 rounded-[10px] bg-[var(--bg-surface-2)] text-[var(--ink-primary)] caption-4 border border-[var(--border-subtle)]">
+            <option value="llm">LLM</option><option value="stt">STT</option><option value="tts">TTS</option>
+          </select>
+          <input type="url" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} placeholder="Paste .gguf / .onnx URL" className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-[10px] bg-[var(--bg-surface-2)] text-[var(--ink-primary)] caption-4 border border-[var(--border-subtle)]" />
+          <button type="button" disabled={hubBusy || !customUrl.trim()} onClick={() => void handleInstallCustomUrl(customCategory, customUrl)} className="min-h-[38px] px-3 rounded-[10px] bg-[var(--accent-cyan-soft)] text-[var(--accent-cyan)] caption-4">Add</button>
+        </div>
+      </div>
     </section>
-  );
-}

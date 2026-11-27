@@ -483,26 +483,7 @@ export default function App() {
       setIsListening(false);
     }
   };
-    const nextKeys = { ...storedByokKeys, [provider]: apiKey.trim() };
-    setStoredByokKeys(nextKeys);
-
-    const hasCurrentKey = nextKeys[provider].length > 0;
-    const fallbackProvider = (
-      ['gemini', 'groq', 'openrouter'] as ByokProvider[]
-    ).find((p) => nextKeys[p].length > 0);
-
-    setByokConfig((prev) => ({
-      ...prev,
-      provider: hasCurrentKey ? provider : fallbackProvider ?? provider,
-      enabled: Boolean(hasCurrentKey || fallbackProvider),
-      hasStoredKey: Boolean(hasCurrentKey || fallbackProvider),
-      lastVerifiedAtIso: hasCurrentKey ? new Date().toISOString() : undefined,
-    }));
-
-    return res.message;
-  };
-
-  const handleSelectProvider = (provider: ByokProvider) => {
+    const handleSelectProvider = (provider: ByokProvider) => {
     const hasKey = (storedByokKeys[provider] ?? '').trim().length > 0;
     const anyKey = (
       ['gemini', 'groq', 'openrouter'] as ByokProvider[]
